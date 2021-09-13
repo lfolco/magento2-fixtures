@@ -9,6 +9,7 @@ use Magento\Payment\Model\Config as PaymentConfig;
 use Magento\Quote\Api\CartRepositoryInterface;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\QuoteManagement;
+use Magento\Sales\Api\OrderRepositoryInterface;
 use Magento\Sales\Model\Order;
 use Magento\TestFramework\Helper\Bootstrap;
 
@@ -59,16 +60,28 @@ class CustomerCheckout
      */
     private $paymentMethodCode;
 
+    /**
+     * @var array
+     */
+    private $paymentAdditionalData;
+
+    /**
+     * @var OrderRepositoryInterface
+     */
+    private $orderRepository;
+
     final public function __construct(
         AddressRepositoryInterface $addressRepository,
         CartRepositoryInterface $quoteRepository,
         QuoteManagement $quoteManagement,
         PaymentConfig $paymentConfig,
+        OrderRepositoryInterface $orderRepository,
         Cart $cart,
         int $shippingAddressId = null,
         int $billingAddressId = null,
         string $shippingMethodCode = null,
-        string $paymentMethodCode = null
+        string $paymentMethodCode = null,
+        array $paymentAdditionalData = []
     ) {
 
         $this->addressRepository = $addressRepository;
@@ -80,6 +93,8 @@ class CustomerCheckout
         $this->billingAddressId = $billingAddressId;
         $this->shippingMethodCode = $shippingMethodCode;
         $this->paymentMethodCode = $paymentMethodCode;
+        $this->paymentAdditionalData = $paymentAdditionalData;
+        $this->orderRepository = $orderRepository;
     }
 
     public static function fromCart(Cart $cart): CustomerCheckout
@@ -90,6 +105,7 @@ class CustomerCheckout
             $objectManager->create(CartRepositoryInterface::class),
             $objectManager->create(QuoteManagement::class),
             $objectManager->create(PaymentConfig::class),
+            $objectManager->create(OrderRepositoryInterface::class),
             $cart
         );
     }
@@ -115,10 +131,11 @@ class CustomerCheckout
         return $checkout;
     }
 
-    public function withPaymentMethodCode(string $code): CustomerCheckout
+    public function withPaymentMethodCode(string $code, array $additionalData = []): CustomerCheckout
     {
         $checkout = clone $this;
         $checkout->paymentMethodCode = $code;
+        $checkout->paymentAdditionalData = $additionalData;
         return $checkout;
     }
 
@@ -150,11 +167,18 @@ class CustomerCheckout
     }
 
     /**
-     * @return string Payment method code as configured, or try first available method
+     * @return string Payment method code as configured, or try first available non-free method
      */
     private function getPaymentMethodCode(): string
     {
-        return $this->paymentMethodCode ?? array_values($this->paymentConfig->getActiveMethods())[0]->getCode();
+        if (!$this->paymentMethodCode) {
+            $paymentMethods = $this->paymentConfig->getActiveMethods();
+            if (array_key_exists('free', $paymentMethods)) { // order total must be 0
+                unset($paymentMethods['free']);
+            }
+            $this->paymentMethodCode = array_shift($paymentMethods)->getCode();
+        }
+        return $this->paymentMethodCode;
     }
 
     /**
@@ -170,12 +194,14 @@ class CustomerCheckout
         $reloadedQuote = $this->quoteRepository->get($this->cart->getQuote()->getId());
         // Collect missing totals, like shipping
         $reloadedQuote->collectTotals();
-        $order = $this->quoteManagement->submit($reloadedQuote);
-        if (! $order instanceof Order) {
-            $returnType = is_object($order) ? get_class($order) : gettype($order);
-            throw new \RuntimeException('QuoteManagement::submit() returned ' . $returnType . ' instead of Order');
+        $orderId = (int)$this->quoteManagement->placeOrder($reloadedQuote->getId(), $this->getPayment());
+        $order = $this->orderRepository->get($orderId);
+        if (!$order instanceof Order) {
+            $returnType = \is_object($order) ? \get_class($order) : gettype($order);
+            throw new \RuntimeException('QuoteManagement::placeOrder() returned ' . $returnType . ' instead of Order');
         }
         $this->cart->getCheckoutSession()->clearQuote();
+
         return $order;
     }
 
@@ -212,7 +238,21 @@ class CustomerCheckout
     private function savePayment(): void
     {
         $payment = $this->cart->getQuote()->getPayment();
+        $data = array_merge(['method' => $this->getPaymentMethodCode()], $this->paymentAdditionalData);
+        foreach ($data as $key => $value) {
+            $payment->setData($key, $value);
+        }
         $payment->setMethod($this->getPaymentMethodCode());
         $payment->save();
+    }
+
+    private function getPayment(): Quote\Payment
+    {
+        $payment = $this->cart->getQuote()->getPayment();
+        $data = array_merge(['method' => $this->getPaymentMethodCode()], $this->paymentAdditionalData);
+        foreach ($data as $key => $value) {
+            $payment->setData($key, $value);
+        }
+        return $payment;
     }
 }

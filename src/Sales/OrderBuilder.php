@@ -36,14 +36,19 @@ class OrderBuilder
      */
     private $shippingMethod;
 
-    final public function __construct()
-    {
-    }
-
     /**
      * @var string
      */
     private $paymentMethod;
+
+    /**
+     * @var array
+     */
+    private $paymentAdditionalData = [];
+
+    final public function __construct()
+    {
+    }
 
     public static function anOrder(): OrderBuilder
     {
@@ -82,10 +87,11 @@ class OrderBuilder
         return $builder;
     }
 
-    public function withPaymentMethod(string $paymentMethod): OrderBuilder
+    public function withPaymentMethod(string $paymentMethod, array $additionalData = []): OrderBuilder
     {
         $builder = clone $this;
         $builder->paymentMethod = $paymentMethod;
+        $builder->paymentAdditionalData = $additionalData;
 
         return $builder;
     }
@@ -140,7 +146,7 @@ class OrderBuilder
         }
 
         if ($builder->paymentMethod) {
-            $checkout = $checkout->withPaymentMethodCode($builder->paymentMethod);
+            $checkout = $checkout->withPaymentMethodCode($builder->paymentMethod, $builder->paymentAdditionalData);
         }
 
         $order = $checkout->placeOrder();
