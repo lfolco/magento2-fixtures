@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace TddWizard\Fixtures\Sales;
 
+use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Sales\Model\Order;
+use Magento\TestFramework\Helper\Bootstrap;
 use TddWizard\Fixtures\Catalog\ProductBuilder;
 use TddWizard\Fixtures\Checkout\CartBuilder;
 use TddWizard\Fixtures\Checkout\CustomerCheckout;
@@ -36,14 +38,19 @@ class OrderBuilder
      */
     private $shippingMethod;
 
-    final public function __construct()
-    {
-    }
-
     /**
      * @var string
      */
     private $paymentMethod;
+
+    /**
+     * @var int
+     */
+    private $customerId;
+
+    final public function __construct()
+    {
+    }
 
     public static function anOrder(): OrderBuilder
     {
@@ -62,6 +69,14 @@ class OrderBuilder
     {
         $builder = clone $this;
         $builder->customerBuilder = $customerBuilder;
+
+        return $builder;
+    }
+
+    public function withCustomerId(int $customerId): OrderBuilder
+    {
+        $builder = clone $this;
+        $builder->customerId = $customerId;
 
         return $builder;
     }
@@ -113,14 +128,22 @@ class OrderBuilder
             $builder->productBuilders
         );
 
-        if (empty($builder->customerBuilder)) {
+        if (empty($builder->customerBuilder) && empty($builder->customerId)) {
             // init customer
             $builder->customerBuilder = CustomerBuilder::aCustomer()
                 ->withAddresses(AddressBuilder::anAddress()->asDefaultBilling()->asDefaultShipping());
         }
 
+        if ($builder->customerId) {
+            $objectManager = Bootstrap::getObjectManager();
+            /** @var CustomerRepositoryInterface $customerRepo */
+            $customerRepo = $objectManager->create(CustomerRepositoryInterface::class);
+            $customer = $customerRepo->getById($builder->customerId);
+        } else {
+            $customer = $builder->customerBuilder->build();
+        }
+
         // log customer in
-        $customer = $builder->customerBuilder->build();
         $customerFixture = new CustomerFixture($customer);
         $customerFixture->login();
 
