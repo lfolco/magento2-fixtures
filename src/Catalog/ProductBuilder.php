@@ -5,6 +5,7 @@ namespace TddWizard\Fixtures\Catalog;
 
 use Exception;
 use Magento\Catalog\Api\Data\ProductInterface;
+use Magento\Catalog\Api\Data\ProductLinkInterfaceFactory;
 use Magento\Catalog\Api\Data\ProductWebsiteLinkInterfaceFactory;
 use Magento\Catalog\Api\ProductRepositoryInterface;
 use Magento\Catalog\Api\ProductWebsiteLinkRepositoryInterface;
@@ -28,6 +29,11 @@ class ProductBuilder
      * @var ProductRepositoryInterface
      */
     private $productRepository;
+
+    /**
+     * @var ProductLinkInterfaceFactory
+     */
+    protected $productLinkFactory;
 
     /**
      * @var StockItemRepositoryInterface
@@ -67,10 +73,11 @@ class ProductBuilder
     /**
      * @var int[]
      */
-    private $categoryIds = [];
+    protected $categoryIds = [];
 
     /**
      * @param ProductRepositoryInterface $productRepository
+     * @param ProductLinkInterfaceFactory $productLinkFactory
      * @param StockItemRepositoryInterface $stockItemRepository
      * @param ProductWebsiteLinkRepositoryInterface $websiteLinkRepository
      * @param ProductWebsiteLinkInterfaceFactory $websiteLinkFactory
@@ -81,6 +88,7 @@ class ProductBuilder
      */
     public function __construct(
         ProductRepositoryInterface $productRepository,
+        ProductLinkInterfaceFactory $productLinkFactory,
         StockItemRepositoryInterface $stockItemRepository,
         ProductWebsiteLinkRepositoryInterface $websiteLinkRepository,
         ProductWebsiteLinkInterfaceFactory $websiteLinkFactory,
@@ -90,6 +98,7 @@ class ProductBuilder
         array $storeSpecificValues
     ) {
         $this->productRepository = $productRepository;
+        $this->productLinkFactory = $productLinkFactory;
         $this->websiteLinkRepository = $websiteLinkRepository;
         $this->stockItemRepository = $stockItemRepository;
         $this->websiteLinkFactory = $websiteLinkFactory;
@@ -134,6 +143,7 @@ class ProductBuilder
 
         return new static(
             $objectManager->create(ProductRepositoryInterface::class),
+            $objectManager->create(ProductLinkInterfaceFactory::class),
             $objectManager->create(StockItemRepositoryInterface::class),
             $objectManager->create(ProductWebsiteLinkRepositoryInterface::class),
             $objectManager->create(ProductWebsiteLinkInterfaceFactory::class),
@@ -294,6 +304,21 @@ class ProductBuilder
     }
 
     /**
+     * @param string $key
+     * @param mixed $value
+     * @return ProductBuilder
+     */
+    public function withExtensionAttributes(string $key, $value): ProductBuilder
+    {
+        $builder = clone $this;
+        $extensionAttributes = $builder->product->getExtensionAttributes();
+        $extensionAttributes->setData($key, $value);
+        $builder->product->setExtensionAttributes($extensionAttributes);
+
+        return $builder;
+    }
+
+    /**
      * @return ProductInterface
      * @throws Exception
      */
@@ -327,6 +352,17 @@ class ProductBuilder
     }
 
     /**
+     * To be overridden by child classes.
+     *
+     * @param ProductInterface $product
+     * @return void
+     */
+    protected function prepareProductForSave(ProductInterface $product): void
+    {
+        // do nothing
+    }
+
+    /**
      * @return ProductInterface
      * @throws Exception
      */
@@ -338,6 +374,7 @@ class ProductBuilder
         }
         $builder->product->setCustomAttribute('url_key', $builder->product->getSku());
         $builder->product->setData('category_ids', $builder->categoryIds);
+        $this->prepareProductForSave($builder->product);
         $product = $builder->productRepository->save($builder->product);
         foreach ($builder->websiteIds as $websiteId) {
             $websiteLink = $builder->websiteLinkFactory->create();
