@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace TddWizard\Fixtures\Sales;
 
+use Magento\Customer\Api\Data\CustomerInterface;
 use Magento\Sales\Model\Order;
 use TddWizard\Fixtures\Catalog\ProductBuilder;
 use TddWizard\Fixtures\Checkout\CartBuilder;
@@ -36,6 +37,11 @@ class OrderBuilder
      */
     private $shippingMethod;
 
+    /**
+     * @var CustomerInterface
+     */
+    private $customer;
+
     final public function __construct()
     {
     }
@@ -62,6 +68,14 @@ class OrderBuilder
     {
         $builder = clone $this;
         $builder->customerBuilder = $customerBuilder;
+
+        return $builder;
+    }
+
+    public function withSavedCustomer(CustomerInterface $customer): OrderBuilder
+    {
+        $builder = clone $this;
+        $builder->customer = $customer;
 
         return $builder;
     }
@@ -119,8 +133,13 @@ class OrderBuilder
                 ->withAddresses(AddressBuilder::anAddress()->asDefaultBilling()->asDefaultShipping());
         }
 
+        if (empty($builder->customer)) {
+            $customer = $builder->customerBuilder->build();
+        } else {
+            $customer = $builder->customer;
+        }
+
         // log customer in
-        $customer = $builder->customerBuilder->build();
         $customerFixture = new CustomerFixture($customer);
         $customerFixture->login();
 

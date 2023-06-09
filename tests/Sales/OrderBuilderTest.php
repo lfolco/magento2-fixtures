@@ -130,6 +130,22 @@ class OrderBuilderTest extends TestCase
         self::assertNotEmpty($orderFixture->getOrderItemQtys());
     }
 
+    public function createOrderWithSavedCustomer()
+    {
+        $customerEmail = 'test@example.com';
+        $customer = CustomerBuilder::aCustomer()->withEmail($customerEmail)
+            ->withAddresses(AddressBuilder::anAddress()->asDefaultBilling()->asDefaultShipping())
+            ->buid();
+        $orderFixture = new OrderFixture(
+            OrderBuilder::anOrder()->withSavedCustomer($customer)->build()
+        );
+        $this->orderFixtures[] = $orderFixture;
+
+        self::assertInstanceOf(OrderInterface::class, $this->orderRepository->get($orderFixture->getId()));
+        self::assertSame($customerEmail, $orderFixture->getCustomerEmail());
+        self::assertNotEmpty($orderFixture->getOrderItemQtys());
+    }
+
     /**
      * Create an order for a given cart.
      *
