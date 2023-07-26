@@ -42,18 +42,31 @@ class OrderBuilder
      */
     private $customer;
 
-    final public function __construct()
-    {
-    }
+    /**
+     * @var bool
+     */
+    private $createProducts = true;
 
     /**
      * @var string
      */
     private $paymentMethod;
 
+    final public function __construct()
+    {
+    }
+
     public static function anOrder(): OrderBuilder
     {
         return new static();
+    }
+
+    public function withCreateProducts(bool $createProducts): OrderBuilder
+    {
+        $builder = clone $this;
+        $builder->createProducts = $createProducts;
+
+        return $builder;
     }
 
     public function withProducts(ProductBuilder ...$productBuilders): OrderBuilder
@@ -112,20 +125,22 @@ class OrderBuilder
     {
         $builder = clone $this;
 
-        if (empty($builder->productBuilders)) {
-            // init simple products
-            for ($i = 0; $i < 3; $i++) {
-                $builder->productBuilders[] = ProductBuilder::aSimpleProduct();
+        if ($builder->createProducts) {
+            if (empty($builder->productBuilders)) {
+                // init simple products
+                for ($i = 0; $i < 3; $i++) {
+                    $builder->productBuilders[] = ProductBuilder::aSimpleProduct();
+                }
             }
-        }
 
-        // create products
-        $products = array_map(
-            static function (ProductBuilder $productBuilder) {
-                return $productBuilder->build();
-            },
-            $builder->productBuilders
-        );
+            // create products
+            $products = array_map(
+                static function (ProductBuilder $productBuilder) {
+                    return $productBuilder->build();
+                },
+                $builder->productBuilders
+            );
+        }
 
         if (empty($builder->customerBuilder)) {
             // init customer
