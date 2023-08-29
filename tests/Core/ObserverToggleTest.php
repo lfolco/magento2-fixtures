@@ -13,20 +13,33 @@ use PHPUnit\Framework\TestCase;
  */
 class ObserverToggleTest extends TestCase
 {
-    public function testDisabledObserverIsDisabled(): void
+    /**
+     * @magentoAppArea frontend
+     */
+    public function testObserverToggle(): void
     {
         ObserverToggle::toggleObserverStatus(
             'controller_action_predispatch',
-            \Magento\Customer\Observer\Visitor\InitByRequestObserver::class,
+            'customer_visitor',
             true
         );
         /** @var EventObserverConfig $observerConfig */
         $observerConfig = ObjectManager::getInstance()->create(EventObserverConfig::class);
         $observers = $observerConfig->getObservers('controller_action_predispatch');
-        $this->assertArrayNotHasKey('customer_visitor', $observers);
-        $this->assertSame(
-            ltrim(\Magento\Customer\Observer\Visitor\InitByRequestObserver::class, '\\'),
-            $observers['customer_visitor']['instance']
+        $this->assertArrayHasKey('customer_visitor', $observers);
+        $observerConfig = $observers['customer_visitor'];
+        $this->assertTrue($observerConfig['disabled']);
+
+        ObserverToggle::toggleObserverStatus(
+            'controller_action_predispatch',
+            'customer_visitor',
+            false
         );
+        /** @var EventObserverConfig $observerConfig */
+        $observerConfig = ObjectManager::getInstance()->create(EventObserverConfig::class);
+        $observers = $observerConfig->getObservers('controller_action_predispatch');
+        $this->assertArrayHasKey('customer_visitor', $observers);
+        $observerConfig = $observers['customer_visitor'];
+        $this->assertFalse($observerConfig['disabled']);
     }
 }
